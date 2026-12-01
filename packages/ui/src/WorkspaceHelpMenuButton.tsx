@@ -46,7 +46,8 @@ export function WorkspaceHelpMenuButton(props: {
    */
   isDesktop?: boolean;
 }) {
-  if (ZCODE_PURE_EDITION) {
+  // Web 端没有本地桌面工具菜单项（日志导出、资源管理器、预装工具、关于），纯净版直接隐藏入口。
+  if (ZCODE_PURE_EDITION && !props.isDesktop) {
     return null;
   }
   return <WorkspaceHelpMenuButtonInner {...props} />;
@@ -64,8 +65,8 @@ function WorkspaceHelpMenuButtonInner({
   const [open, setOpen] = useState(false);
   const [preinstalledToolsOpen, setPreinstalledToolsOpen] = useState(false);
   const { url: vulnerabilityReportUrl, loading: vulnerabilityReportLoading } =
-    useVulnerabilityReportUrl(open);
-  const updateMenu = useDesktopUpdateMenu(isDesktop);
+    useVulnerabilityReportUrl(open && !ZCODE_PURE_EDITION);
+  const updateMenu = useDesktopUpdateMenu(isDesktop && !ZCODE_PURE_EDITION);
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const openFeatureRequest = useFeedbackStore((state) => state.openFeatureRequest);
   const helpMenuLabel = intl.formatMessage({ id: "workspaceHeader.help.menu" });
@@ -124,50 +125,56 @@ function WorkspaceHelpMenuButtonInner({
           align="end"
           className="min-w-0 w-max [&_[data-slot=dropdown-menu-item]]:pr-6"
         >
-          <DropdownMenuItem onSelect={helpMenuActions.openProductDocs}>
-            <BookOpenIcon className="size-4" />
-            {intl.formatMessage({ id: "workspaceHeader.help.docs" })}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={handleOpenCommunity}>
-            <UsersIcon className="size-4" />
-            {intl.formatMessage({ id: "workspaceHeader.help.community" })}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={helpMenuActions.openIssueReport}>
-            <MessageSquareIcon className="size-4" />
-            {intl.formatMessage({ id: "workspaceHeader.help.issueReport" })}
-          </DropdownMenuItem>
-          {vulnerabilityReportLoading || vulnerabilityReportUrl ? (
-            <DropdownMenuItem
-              disabled={vulnerabilityReportLoading}
-              aria-busy={vulnerabilityReportLoading}
-              onSelect={
-                vulnerabilityReportUrl
-                  ? () => platform.openExternal(vulnerabilityReportUrl)
-                  : undefined
-              }
-            >
-              <ShieldAlertIcon className="size-4" />
-              {intl.formatMessage({ id: "workspaceHeader.help.reportVulnerability" })}
-            </DropdownMenuItem>
+          {!ZCODE_PURE_EDITION ? (
+            <>
+              <DropdownMenuItem onSelect={helpMenuActions.openProductDocs}>
+                <BookOpenIcon className="size-4" />
+                {intl.formatMessage({ id: "workspaceHeader.help.docs" })}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={handleOpenCommunity}>
+                <UsersIcon className="size-4" />
+                {intl.formatMessage({ id: "workspaceHeader.help.community" })}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={helpMenuActions.openIssueReport}>
+                <MessageSquareIcon className="size-4" />
+                {intl.formatMessage({ id: "workspaceHeader.help.issueReport" })}
+              </DropdownMenuItem>
+              {vulnerabilityReportLoading || vulnerabilityReportUrl ? (
+                <DropdownMenuItem
+                  disabled={vulnerabilityReportLoading}
+                  aria-busy={vulnerabilityReportLoading}
+                  onSelect={
+                    vulnerabilityReportUrl
+                      ? () => platform.openExternal(vulnerabilityReportUrl)
+                      : undefined
+                  }
+                >
+                  <ShieldAlertIcon className="size-4" />
+                  {intl.formatMessage({ id: "workspaceHeader.help.reportVulnerability" })}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem onSelect={openFeatureRequest}>
+                <LightbulbIcon className="size-4" />
+                {intl.formatMessage({ id: "workspaceHeader.help.productRequest" })}
+              </DropdownMenuItem>
+            </>
           ) : null}
-          <DropdownMenuItem onSelect={openFeatureRequest}>
-            <LightbulbIcon className="size-4" />
-            {intl.formatMessage({ id: "workspaceHeader.help.productRequest" })}
-          </DropdownMenuItem>
           {/* Windows/Linux 没有原生菜单栏，自绘标题栏箭头菜单也已下线，
             资源管理器只能从这里进；Web 端没有该窗口，不渲染。 */}
           {isDesktop ? (
             <>
-              <DropdownMenuSeparator />
+              {!ZCODE_PURE_EDITION ? <DropdownMenuSeparator /> : null}
               {/* 独立导出入口曾被移除；复用原菜单动作，保持打包、系统定位与提示一致。 */}
               <DropdownMenuItem onSelect={helpMenuActions.exportLogs}>
                 <DownloadIcon className="size-4" />
                 {intl.formatMessage({ id: "titleBar.menu.help.exportLogs" })}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleCopyDeviceMid}>
-                <CopyIcon className="size-4" />
-                {intl.formatMessage({ id: "workspaceHeader.help.copyDeviceMid" })}
-              </DropdownMenuItem>
+              {!ZCODE_PURE_EDITION ? (
+                <DropdownMenuItem onSelect={handleCopyDeviceMid}>
+                  <CopyIcon className="size-4" />
+                  {intl.formatMessage({ id: "workspaceHeader.help.copyDeviceMid" })}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem
                 data-testid={TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER}
                 onSelect={handleOpenResourceManager}
@@ -182,7 +189,7 @@ function WorkspaceHelpMenuButtonInner({
                 <DownloadIcon className="size-4" />
                 {intl.formatMessage({ id: "preinstalledTools.title" })}
               </DropdownMenuItem>
-              {updateMenu.visible ? (
+              {!ZCODE_PURE_EDITION && updateMenu.visible ? (
                 <DropdownMenuItem
                   disabled={updateMenu.disabled}
                   onSelect={updateMenu.checkForUpdates}
