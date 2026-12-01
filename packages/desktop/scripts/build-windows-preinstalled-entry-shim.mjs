@@ -133,22 +133,76 @@ async function build(outputDir, targetArch, source, deadline) {
   try {
     const buildDir = join(work, "build");
     const builtDir = join(work, "out");
+    const shimOutputArg = `-DZCODE_SHIM_OUTPUT_DIR=${builtDir.replaceAll("\\", "/")}`;
+    const vsExtraArgs = [];
+    if (process.platform === "win32" && process.env.VSINSTALLDIR) {
+      vsExtraArgs.push(
+        `-DCMAKE_GENERATOR_INSTANCE=${process.env.VSINSTALLDIR.replace(/\\/g, "/").replace(/\/+$/, "")}`,
+      );
+    }
+
+    let configuredWithNinja = false;
+    try {
+      await runCmake(
+        command,
+        [
+          "-S",
+          sourceRoot,
+          "-B",
+          buildDir,
+          "-G",
+          "Visual Studio 17 2022",
+          "-A",
+          targetArch === "arm64" ? "ARM64" : "x64",
+          ...vsExtraArgs,
+          shimOutputArg,
+        ],
+        deadline,
+      );
+    } catch (configureError) {
+      if (process.platform !== "win32") throw configureError;
+      // GitHub Actions windows-latest 已升级至 VS 18，Visual Studio 17 2022 生成器会失败；
+      // 清理缓存后回退至 Ninja（由 msvc-dev-cmd 提供 cl.exe 与 ninja），与 runtime-host 策略一致。
+      console.warn(
+        "[preinstalled-entry-shim] Visual Studio 生成器失败，正在清理缓存并回退至 Ninja 生成器...",
+        configureError,
+      );
+      await rm(buildDir, { recursive: true, force: true });
+      try {
+        await runCmake(
+          command,
+          [
+            "-S",
+            sourceRoot,
+            "-B",
+            buildDir,
+            "-G",
+            "Ninja",
+            "-DCMAKE_BUILD_TYPE=Release",
+            shimOutputArg,
+          ],
+          deadline,
+        );
+        configuredWithNinja = true;
+      } catch (ninjaError) {
+        console.warn(
+          "[preinstalled-entry-shim] Ninja 生成器回退失败，尝试 CMake 默认生成器...",
+          ninjaError,
+        );
+        await rm(buildDir, { recursive: true, force: true });
+        await runCmake(
+          command,
+          ["-S", sourceRoot, "-B", buildDir, "-DCMAKE_BUILD_TYPE=Release", shimOutputArg],
+          deadline,
+        );
+      }
+    }
+
     await runCmake(
       command,
-      [
-        "-S",
-        sourceRoot,
-        "-B",
-        buildDir,
-        "-G",
-        "Visual Studio 17 2022",
-        "-A",
-        targetArch === "arm64" ? "ARM64" : "x64",
-        `-DZCODE_SHIM_OUTPUT_DIR=${builtDir.replaceAll("\\", "/")}`,
-      ],
+      configuredWithNinja ? ["--build", buildDir] : ["--build", buildDir, "--config", "Release"],
       deadline,
     );
-    await runCmake(command, ["--build", buildDir, "--config", "Release"], deadline);
     const bytes = await readFile(join(builtDir, outputName));
     verifyPe(bytes, targetArch);
     if ((await sourceDigest()) !== source)
