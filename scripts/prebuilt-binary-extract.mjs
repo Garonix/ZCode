@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -39,13 +40,24 @@ export function extractPrebuiltArchive({ archivePath, archiveExt, extractDir, cw
   mkdirSync(extractDir, { recursive: true });
   if (archiveExt === "zip") {
     if (process.platform === "win32") {
+      // GitHub Actions windows-latest 环境下 PSModulePath 会把 PowerShell 7 的 Archive 模块
+      // 暴露给 powershell.exe（Windows PowerShell 5.1），导致 Expand-Archive 调用 3 参
+      // ExtractToDirectory 重载失败。优先使用 Windows 自带 bsdtar（System32\tar.exe）直接解压 zip。
+      const windowsSystemTar = join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+      if (existsSync(windowsSystemTar)) {
+        runCommand(windowsSystemTar, ["-xf", archivePath, "-C", extractDir]);
+        return;
+      }
+
+      const escapedArchive = archivePath.replaceAll("'", "''");
+      const escapedExtractDir = extractDir.replaceAll("'", "''");
       runCommand("powershell.exe", [
         "-NoProfile",
         "-NonInteractive",
         "-ExecutionPolicy",
         "Bypass",
         "-Command",
-        `Expand-Archive -LiteralPath '${archivePath.replaceAll("'", "''")}' -DestinationPath '${extractDir.replaceAll("'", "''")}' -Force`,
+        `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${escapedArchive}', '${escapedExtractDir}')`,
       ]);
       return;
     }
