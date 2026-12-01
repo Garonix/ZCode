@@ -1,4 +1,5 @@
 import { dirname } from "node:path";
+import { ZCODE_PURE_EDITION } from "@zcode/shared";
 import {
   mainToPreinstalledToolsSchema,
   type MainToPreinstalledToolsMessage,
@@ -66,7 +67,9 @@ async function initialize(
     tools: message.tools,
     appStartup: message.autoPrepare,
     windowsEntryShim: message.windowsEntryShim,
-    readAutoInstall: async () => (await settings.get()).preinstalledToolsAutoInstall ?? true,
+    // 纯净版默认不后台静默从官方 CDN 自动下载预装工具，仅在用户手动打开并开启时触发。
+    readAutoInstall: async () =>
+      (await settings.get()).preinstalledToolsAutoInstall ?? !ZCODE_PURE_EDITION,
     persistAutoInstall: (enabled) => settings.update({ preinstalledToolsAutoInstall: enabled }),
     readAgentDisabled: async () => (await settings.get()).preinstalledToolsAgentDisabled ?? [],
     persistAgentDisabled: (toolIds) => settings.update({ preinstalledToolsAgentDisabled: toolIds }),
