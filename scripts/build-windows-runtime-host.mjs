@@ -141,12 +141,7 @@ export async function buildRuntimeHost({ arch, outputDir, withUpdateSignature = 
         throw configureError;
       }
     }
-    const buildArgs = [
-      "--build",
-      work,
-      "--target",
-      ...binaries.map(([name]) => name.slice(0, -4)),
-    ];
+    const buildArgs = ["--build", work, "--target", ...binaries.map(([name]) => name.slice(0, -4))];
     if (configuredWithNinja) {
       await run(buildArgs);
     } else {
