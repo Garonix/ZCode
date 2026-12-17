@@ -1,9 +1,5 @@
 import type { RuntimeInputPresentation, ToolSearchDelivery } from "@zcode/contracts";
-import {
-  createModelId,
-  createModelProviderId,
-  providerReplayPartMetadata,
-} from "@zcode/contracts";
+import { createModelId, createModelProviderId, providerReplayPartMetadata } from "@zcode/contracts";
 import { SessionEventType, createPartId, traceContextToLogContext } from "../deps.js";
 import { withConversationQuotes } from "../helpers/conversation-quotes.js";
 import type {
@@ -29,6 +25,7 @@ import {
 } from "../helpers/index.js";
 import type { ResolvedTurnAttachment } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
+import type { PersistedAssistantGenerationMetrics } from "./step-generation-metrics.js";
 import {
   buildSyntheticUserNoticeMessageMetadata,
   buildSyntheticUserNoticePartMetadata,
@@ -307,6 +304,7 @@ export async function persistAssistantMessage(
         tokens?: ReturnType<typeof toTokenUsageInfo>;
         /** 这一步来自签名修复后的重试；写进 metadata，冷恢复后投影继续去掉修复前的签名块。 */
         signedReasoningReset?: boolean;
+        generationMetrics?: PersistedAssistantGenerationMetrics;
       }
     | undefined,
   traceContext: TraceContext,
@@ -322,15 +320,18 @@ export async function persistAssistantMessage(
   const providerId =
     model?.providerId ?? (selection && createModelProviderId(selection.providerId));
   const modelId = model?.modelId ?? (selection && createModelId(selection.modelId));
+  const metadata = {
+    ...(update?.toolSearchDelivery ? { toolSearchDelivery: update.toolSearchDelivery } : {}),
+    ...(update?.signedReasoningReset ? { signedReasoningReset: true } : {}),
+    ...(update?.generationMetrics ? { generationMetrics: update.generationMetrics } : {}),
+  };
 
   await this.persistMessage(
     {
       id: messageID,
       sessionID: this.sessionId,
       role: "assistant",
-      ...(update?.toolSearchDelivery
-        ? { metadata: { toolSearchDelivery: update.toolSearchDelivery } }
-        : {}),
+      ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
       time: {
         created,
         completed: update?.completed,
@@ -360,8 +361,6 @@ export async function persistAssistantMessage(
         transcriptVisibility: "visible",
       },
       anchor: buildProjectionAnchor(traceContext),
-      // 同一条消息每次保存都是整行覆盖；完成时必须带上标记，不能只在某次中间保存里写。
-      ...(update?.signedReasoningReset ? { metadata: { signedReasoningReset: true } } : {}),
     },
     traceContext,
   );

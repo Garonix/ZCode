@@ -1,3 +1,4 @@
+import type { PersistedAssistantGenerationMetrics } from "./methods/step-generation-metrics.js";
 import type { ToolSearchDelivery } from "@zcode/contracts";
 import type { BackgroundBashOutputResult } from "@zcode/shared";
 import type { ModelToolContract, RuntimeInputPresentation } from "@zcode/contracts";
@@ -436,6 +437,7 @@ export interface AgentRuntimeTurnMethods {
           tokens?: unknown;
           signedReasoningReset?: boolean;
           toolSearchDelivery?: ToolSearchDelivery;
+          generationMetrics?: PersistedAssistantGenerationMetrics;
         }
       | undefined,
     traceContext: TraceContext,

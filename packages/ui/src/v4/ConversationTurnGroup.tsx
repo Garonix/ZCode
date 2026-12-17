@@ -1609,8 +1609,11 @@ function ConversationTurnGroupImpl({
                 turnId={unit.turnId}
                 sourceCommandIds={deliverySourceCommandIds}
                 sourceMessageId={unit.header?.sourceCommandId}
+                firstContentLatencyMs={unit.header?.firstContentLatencyMs}
+                generationDurationMs={unit.header?.generationDurationMs}
+                generationOutputTokens={unit.header?.generationOutputTokens}
                 className={cn(
-                  "flex items-center gap-1",
+                  "flex flex-wrap items-center gap-1",
                   context.compactForRemoteControl
                     ? "opacity-100"
                     : "opacity-0 transition-opacity group-hover/assistant-turn:opacity-100 focus-within:opacity-100 has-[[data-bot-group-delivery]]:opacity-100",

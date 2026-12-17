@@ -108,6 +108,7 @@ export async function persistCompletedAssistantStep(
       finish: options.result.finishReason,
       tokens: persistedTokens,
       signedReasoningReset: options.result.signedReasoningReset,
+      generationMetrics: state.currentStepGenerationMetrics,
     },
     options.modelTraceContext,
     model,

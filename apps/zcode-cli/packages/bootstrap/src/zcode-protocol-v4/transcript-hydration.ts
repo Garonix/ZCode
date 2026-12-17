@@ -52,6 +52,7 @@ import {
 import { shouldHideInvalidToolCallFromProduct } from "../tool-call-product-visibility.js";
 import { ProductProjection } from "./product-projection.js";
 import { HYDRATION_TRACE_ID } from "./projection-state.js";
+import { parsePersistedStepGenerationMetrics } from "./turn-generation-metrics.js";
 
 const SUBAGENT_TOOL_NAMES = new Set(["Agent", "Task", "subagent"]);
 const LEGACY_MODEL_REQUEST_CANCELLED_MESSAGE = "Model request was cancelled.";
@@ -694,6 +695,7 @@ export const TRANSCRIPT_DERIVED_EVENT_TYPES = new Set<string>([
   // 受管 worktree 创建结果：权威事实是 transcript 中的 worktree_creation timeline part。
   SessionEventType.WorktreeCreated,
   SessionEventType.TurnStarted,
+  SessionEventType.ModelNetworkStatus,
   SessionEventType.ModelSelected,
   SessionEventType.ModelStreaming,
   SessionEventType.ModelComplete,
@@ -1683,6 +1685,34 @@ function collectTurnOutput(options: {
         turnId,
         messageEnd,
       );
+    }
+    if (message.info.role === "assistant" && !message.info.error) {
+      const generationMetrics = parsePersistedStepGenerationMetrics(message.info.metadata);
+      if (generationMetrics) {
+        push(
+          SessionEventType.ModelNetworkStatus,
+          {
+            type: "model_request_completed",
+            requestId: `hydrate-${String(message.info.id)}`,
+            providerId: String(message.info.providerId ?? ""),
+            modelId: String(message.info.modelId ?? ""),
+            providerKind: "openai-compatible",
+            attempt: 1,
+            maxAttempts: 1,
+            baseURL: "",
+            querySource: "main_turn",
+            durationMs: generationMetrics.durationMs,
+            ...(generationMetrics.timeToFirstContentMs !== undefined
+              ? { timeToFirstContentMs: generationMetrics.timeToFirstContentMs }
+              : {}),
+            ...(generationMetrics.outputTokens !== undefined
+              ? { usage: { outputTokens: generationMetrics.outputTokens } }
+              : {}),
+          },
+          turnId,
+          messageEnd ?? messageCreatedAtMs(message),
+        );
+      }
     }
     // session_entry 源的 goal verify：锚定本条 assistant 的事实紧随其后落位
     //（与 timeline part 同 key 去重，先到先得）。

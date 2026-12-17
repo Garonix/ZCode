@@ -2189,6 +2189,13 @@ exceptions:
       - packages/ui/src/components/marketing-touch/MarketingTouchProvider.tsx
       - packages/ui/src/sidebar-activity/SidebarBottomActivity.tsx
     reason: 纯净版通过 ZCODE_PURE_EDITION 控制反转旁路官方营销触达与活动通知。
+  - id: turn-generation-metrics-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/turn-generation-metrics.ts
+      - apps/zcode-cli/packages/core/src/runtime/methods/step-generation-metrics.ts
+      - packages/ui/src/v4/turnGenerationMetrics.ts
+    reason: 单轮首字延迟与平均 token 速度的纯函数提取、投影归约与只读格式化，独立成文件以隔离大文件改写、降低上游重放冲突半径（docs/chat/assistant-latest-part-actions.md）。
   - id: side-pane-full-view-shortcut-command-edit
     rule: unmanaged-new-file
     paths: [packages/shared/src/shortcutCommands.ts]

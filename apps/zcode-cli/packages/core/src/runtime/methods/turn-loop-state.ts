@@ -20,6 +20,7 @@ import type { DrainedPendingInputDiagnostics, ModelExecutionContext } from "../t
 import type { TurnMachineImpl } from "../deps.js";
 import type { RuntimeAttachmentEntry, RuntimeMessageEntry } from "../../agent/message-history.js";
 import type { InputAttachmentCollectionReason } from "../helpers/total-tokens-budget.js";
+import type { PersistedAssistantGenerationMetrics } from "./step-generation-metrics.js";
 
 export type PendingStreamRecoveryRequest = ModelStreamRecoveryStatus;
 
@@ -148,6 +149,8 @@ export interface RegularTurnLoopState {
   pendingAnomalyGuardMarkers?: ModelAnomalyGuardMarker[];
   pendingStreamRecoveryRequest?: PendingStreamRecoveryRequest;
   stopHookContinuationCount: number;
+  /** 当前模型 step 的生成指标（完成时随 assistant metadata 持久化）。 */
+  currentStepGenerationMetrics?: PersistedAssistantGenerationMetrics;
   /** 最终成功 product turn 的 raw transcript 起点；只有确认不再 continue 时才赋值。 */
   stableProductStartMessageId?: MessageId;
   /** 最终成功 assistant boundary；与 stableProductStartMessageId 成对出现。 */

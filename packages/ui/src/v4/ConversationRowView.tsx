@@ -131,6 +131,8 @@ import { splitUserInputEpilogue } from "@/v4/ConversationUserInputEpilogue.js";
 import { ConversationHookDetailsAction } from "@/v4/ConversationHookDetailsAction.js";
 import { ConversationTimelineMarkerDivider } from "@/v4/ConversationShareReadonlyTimeline.js";
 import { formatMessageTimeLabel } from "@/v4/messageTimeLabel.js";
+import { formatTurnGenerationMetricsDisplay } from "@/v4/turnGenerationMetrics.js";
+import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { parseConversationShareContext } from "@/lib/conversationShareContext.js";
 import { resolveAttachmentPreviewKind } from "@/lib/chatAttachmentMetadata.js";
 import { isAbsoluteFilePath } from "@/lib/path.js";
@@ -1373,6 +1375,9 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   turnId,
   sourceCommandIds = EMPTY_SOURCE_COMMAND_IDS,
   sourceMessageId,
+  firstContentLatencyMs,
+  generationDurationMs,
+  generationOutputTokens,
   onFork,
   onFeedbackChange,
   className,
@@ -1393,6 +1398,9 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
    * 见 docs/monitoring/business-monitoring.md。拿不到（旧快照、轮头未投影）时上报空串。
    */
   sourceMessageId?: string;
+  firstContentLatencyMs?: number;
+  generationDurationMs?: number;
+  generationOutputTokens?: number;
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
   onFeedbackChange?: AssistantFeedbackHandler;
@@ -1410,6 +1418,14 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   });
   const forkLabel = intl.formatMessage({ id: "chat.message.fork" });
   const timeLabel = formatMessageTimeLabel(createdAt, locale, intl);
+  const metricsDisplay = useMemo(
+    () =>
+      formatTurnGenerationMetricsDisplay(
+        { firstContentLatencyMs, generationDurationMs, generationOutputTokens },
+        intl,
+      ),
+    [firstContentLatencyMs, generationDurationMs, generationOutputTokens, intl],
+  );
   const resolveTooltip = (label: string): string | undefined =>
     compactForRemoteControl ? undefined : label;
 
@@ -1556,7 +1572,28 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
       {/* Bugfix: 旧 conversation surface 删除后，V4 动作栏漏掉了消息创建时间；
           时间是 row.createdAt 的只读派生展示，不新增 renderer 状态。 */}
       {timeLabel ? (
-        <span className="select-none text-ui-sm text-foreground-subtlest">{timeLabel}</span>
+        <span className="select-none whitespace-nowrap text-ui-sm text-foreground-subtlest">
+          {timeLabel}
+        </span>
+      ) : null}
+      {metricsDisplay ? (
+        !compactForRemoteControl && metricsDisplay.tooltip ? (
+          <ControlHintTooltip title={metricsDisplay.tooltip} side="bottom">
+            <span
+              data-testid="v4-turn-generation-metrics"
+              className="select-none whitespace-nowrap text-ui-sm tabular-nums text-foreground-subtlest"
+            >
+              {metricsDisplay.inlineText}
+            </span>
+          </ControlHintTooltip>
+        ) : (
+          <span
+            data-testid="v4-turn-generation-metrics"
+            className="select-none whitespace-nowrap text-ui-sm tabular-nums text-foreground-subtlest"
+          >
+            {metricsDisplay.inlineText}
+          </span>
+        )
       ) : null}
       {turnId ? (
         <ConnectedBotGroupDeliveryAction turnId={turnId} sourceCommandIds={sourceCommandIds} />

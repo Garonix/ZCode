@@ -177,6 +177,7 @@ import {
   createInitialConversationSnapshot,
   deltaBumpsRevision,
 } from "./projection-state.js";
+import { applyTurnGenerationMetricsToHeader } from "./turn-generation-metrics.js";
 
 type HookInvocationRowContent = Omit<
   HookInvocationRow,
@@ -3324,6 +3325,16 @@ export class ProductProjection {
         (this.highspeedModelDurationByTurnId.get(turnId) ?? 0) + Math.max(0, payload.durationMs),
       );
     }
+    const metricsDeltas: ConversationDelta[] = [];
+    if (payload.type === "model_request_completed") {
+      const headerRow = this.turnHeaderForEvent(event);
+      const metricsPatch = headerRow
+        ? applyTurnGenerationMetricsToHeader(headerRow, payload)
+        : null;
+      if (headerRow && metricsPatch) {
+        metricsDeltas.push({ op: "row.upserted", row: { ...headerRow, ...metricsPatch } });
+      }
+    }
     switch (payload.type) {
       case "model_retry_scheduled": {
         const attempt = positiveInteger(payload.attempt, 1);
@@ -3356,7 +3367,7 @@ export class ProductProjection {
         // 保持当前状态，等首个有效 text/reasoning/tool 进展再清理，避免标签闪退。
         return positiveInteger(payload.attempt, 1) <= 1 ? this.setApiRetry(null) : [];
       case "model_request_completed":
-        return this.setApiRetry(null);
+        return [...metricsDeltas, ...this.setApiRetry(null)];
       case "model_request_failed":
         return payload.retryable ? [] : this.setApiRetry(null);
       case "model_stream_stalled":

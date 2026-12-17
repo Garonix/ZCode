@@ -65,6 +65,7 @@ import {
   persistOutputTokenLimitErrorCarrier,
 } from "./turn-stop.js";
 import { createStreamingToolCoordinator } from "./streaming-tool-coordinator.js";
+import { extractStepGenerationMetrics } from "./step-generation-metrics.js";
 import { persistCancelledStreamSnapshot } from "./cancelled-stream-persistence.js";
 import { persistTextBlockParts } from "./message-persistence.js";
 import {
@@ -239,6 +240,7 @@ async function runModelBackedTurnStepImpl(
     traceContext: modelTraceContext,
   });
   const networkEventStartIndex = state.events.length;
+  state.currentStepGenerationMetrics = undefined;
   let latestStreamSnapshot: RuntimeModelStreamSnapshot = { reasoning: [], text: "" };
   const streamRecoveryRequest = state.pendingStreamRecoveryRequest;
   state.pendingStreamRecoveryRequest = undefined;
@@ -819,6 +821,11 @@ async function runModelBackedTurnStepImpl(
     status: "completed",
     toolCallCount: toolCalls.length,
   });
+  state.currentStepGenerationMetrics = extractStepGenerationMetrics(
+    state.events,
+    networkEventStartIndex,
+    usage.outputTokens,
+  );
   state.turnMachine = new TurnMachineImpl(
     state.turnMachine.receiveModelResponse(state.modelResponse),
   );

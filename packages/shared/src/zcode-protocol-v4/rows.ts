@@ -94,6 +94,12 @@ export const turnHeaderRowSchema = z.object({
   activeMs: z.number().optional(),
   // 当前 product turn 内主链路 ModelComplete 的 output usage 累计；optional 兼容旧快照。
   outputTokens: z.number().int().nonnegative().optional(),
+  // 与 generationDurationMs 同源的主链路模型输出 token 累计，确保多步 tool call 轮次下分子分母对齐。
+  generationOutputTokens: z.number().int().nonnegative().optional(),
+  // 主链路模型生成纯耗时累计（durationMs - timeToFirstContentMs）；optional 兼容旧快照。
+  generationDurationMs: z.number().nonnegative().optional(),
+  // 本轮首个有效首字/首内容延迟（timeToFirstContentMs）；optional 兼容旧快照。
+  firstContentLatencyMs: z.number().nonnegative().optional(),
   // CLI 从运行时事件聚合的真实耗时；optional 兼容旧快照及普通 turn。
   modelDurationMs: z.number().nonnegative().optional(),
   toolDurationMs: z.number().nonnegative().optional(),
