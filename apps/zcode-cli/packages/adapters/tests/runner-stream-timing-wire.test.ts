@@ -339,4 +339,97 @@ describe("provider receive timing before stream buffers", () => {
       frames.map(([, frame]) => `data: ${JSON.stringify(frame)}\n\n`).join(""),
     );
   });
+
+  it("observes openai-compatible delta.tool_calls function.name before arguments", async () => {
+    const timing: { firstContentAt?: number } = {};
+    const frames: ScheduledFrame[] = [
+      [100, { choices: [{ delta: { role: "assistant" } }] }],
+      [
+        250,
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [{ index: 0, id: "call_1", function: { name: "Read", arguments: "" } }],
+              },
+            },
+          ],
+        },
+      ],
+      [
+        500,
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [{ index: 0, function: { arguments: "{\"path\":\"a.ts\"}" } }],
+              },
+            },
+          ],
+        },
+      ],
+      [END_MS, { choices: [{ delta: {}, finish_reason: "tool_calls" }] }],
+    ];
+    const fetch = createProviderBusinessErrorFetch({
+      env: {},
+      providerId: "test",
+      providerKind: "openai-compatible",
+      streamTiming: timing,
+      fetch: async () => response(frames),
+    });
+    const result = await fetch("https://model.example.test/v1/chat/completions");
+    const body = result.text();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(timing.firstContentAt).toBe(ORIGIN + 250);
+    expect(await body).toBe(
+      frames.map(([, frame]) => `data: ${JSON.stringify(frame)}\n\n`).join(""),
+    );
+  });
+
+  it("excludes pre-flight admission queue delay from timeToFirstContentMs and durationMs", async () => {
+    const started = installTransport(() => response(anthropicFrames("text")));
+    const status: ModelNetworkStatusEvent[] = [];
+    const adapter = new TestAiSdkModelAdapter({
+      registry: new TestProviderConfigFixture({
+        env: {},
+        providers: {
+          test: { kind: "anthropic", baseURL: "https://model.example.test/v1", apiKey: "fixture-key" },
+        },
+      }),
+      retry: { maxAttempts: 1, baseDelayMs: 0, maxDelayMs: 0, jitter: false },
+      statusSink: {
+        publish: (event) => {
+          status.push(event);
+        },
+      },
+    });
+    const model = adapter.createModel({ providerId: "test", modelId: "model" });
+    const delayedRun = (async () => {
+      const stream = model.streamText({
+        messages: [{ role: "user", content: "hi" }],
+        modelRequestAdmission: {
+          tryAcquire: () => undefined,
+          acquire: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            return { publish: () => {}, release: () => {} };
+          },
+        },
+      });
+      for await (const _event of stream) {
+        // drain
+      }
+    })();
+
+    // 先走完 1500ms 准入排队等待，再发起实际 SSE 请求
+    await vi.advanceTimersByTimeAsync(1_500);
+    await started(1);
+    await vi.advanceTimersByTimeAsync(END_MS);
+    await delayedRun;
+
+    const completed = status.findLast((entry) => entry.type === "model_request_completed");
+    expect(completed?.type).toBe("model_request_completed");
+    if (completed?.type !== "model_request_completed") throw new Error("Missing completion");
+    expect(completed.timeToFirstContentMs).toBe(300);
+    expect(completed.durationMs).toBe(END_MS);
+  });
 });

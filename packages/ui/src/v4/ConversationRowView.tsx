@@ -52,6 +52,7 @@ import type {
   TimelineMarkerRow,
   ToolCallRow,
   TurnHeaderRow,
+  TurnMetrics,
   UnreadableConversationRow,
   UserInputRow,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -1375,6 +1376,7 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   turnId,
   sourceCommandIds = EMPTY_SOURCE_COMMAND_IDS,
   sourceMessageId,
+  turnMetrics,
   firstContentLatencyMs,
   generationDurationMs,
   generationOutputTokens,
@@ -1398,6 +1400,7 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
    * 见 docs/monitoring/business-monitoring.md。拿不到（旧快照、轮头未投影）时上报空串。
    */
   sourceMessageId?: string;
+  turnMetrics?: TurnMetrics;
   firstContentLatencyMs?: number;
   generationDurationMs?: number;
   generationOutputTokens?: number;
@@ -1421,10 +1424,10 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   const metricsDisplay = useMemo(
     () =>
       formatTurnGenerationMetricsDisplay(
-        { firstContentLatencyMs, generationDurationMs, generationOutputTokens },
+        { turnMetrics, firstContentLatencyMs, generationDurationMs, generationOutputTokens },
         intl,
       ),
-    [firstContentLatencyMs, generationDurationMs, generationOutputTokens, intl],
+    [turnMetrics, firstContentLatencyMs, generationDurationMs, generationOutputTokens, intl],
   );
   const resolveTooltip = (label: string): string | undefined =>
     compactForRemoteControl ? undefined : label;

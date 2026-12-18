@@ -1609,6 +1609,7 @@ function ConversationTurnGroupImpl({
                 turnId={unit.turnId}
                 sourceCommandIds={deliverySourceCommandIds}
                 sourceMessageId={unit.header?.sourceCommandId}
+                turnMetrics={unit.header?.turnMetrics}
                 firstContentLatencyMs={unit.header?.firstContentLatencyMs}
                 generationDurationMs={unit.header?.generationDurationMs}
                 generationOutputTokens={unit.header?.generationOutputTokens}

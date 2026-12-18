@@ -1687,7 +1687,10 @@ function collectTurnOutput(options: {
       );
     }
     if (message.info.role === "assistant" && !message.info.error) {
-      const generationMetrics = parsePersistedStepGenerationMetrics(message.info.metadata);
+      const generationMetrics = parsePersistedStepGenerationMetrics(
+        message.info.metadata,
+        message.info.tokens,
+      );
       if (generationMetrics) {
         push(
           SessionEventType.ModelNetworkStatus,
@@ -1705,9 +1708,7 @@ function collectTurnOutput(options: {
             ...(generationMetrics.timeToFirstContentMs !== undefined
               ? { timeToFirstContentMs: generationMetrics.timeToFirstContentMs }
               : {}),
-            ...(generationMetrics.outputTokens !== undefined
-              ? { usage: { outputTokens: generationMetrics.outputTokens } }
-              : {}),
+            ...(generationMetrics.usage ? { usage: generationMetrics.usage } : {}),
           },
           turnId,
           messageEnd ?? messageCreatedAtMs(message),

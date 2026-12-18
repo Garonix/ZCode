@@ -159,7 +159,9 @@ export async function* runStreamText(input: {
   ) {
     const retryBudgetAttempt = attempt - Number(signatureRepairAttempted) - authRetry.extraAttempts;
     const startedAt = Date.now();
-    const localAttemptStartedAt = performance.now();
+    // 排队准入与鉴权刷新属于请求发送前的本地准备，不计入模型首字延迟与服务端耗时。
+    let requestStartedAt = startedAt;
+    let localAttemptStartedAt = performance.now();
     // SSE idle timeout 后的重试如果仍固定首请求窗口，容易被同一段 provider 静默窗口反复打断；
     // core recovery 和 adapter 内部 retry 都统一按重试次数每次增加 30s。
     const streamIdleTimeoutMs = resolveModelStreamIdleTimeoutMs({
@@ -264,7 +266,7 @@ export async function* runStreamText(input: {
       // 接口接收时间独立于业务事件释放；缺少线协议观测时不能回退到缓冲后的时间。
       const firstContentAt = resolved.streamTiming?.firstContentAt;
       if (timeToFirstContentMs === undefined && firstContentAt !== undefined) {
-        timeToFirstContentMs = firstContentAt - startedAt;
+        timeToFirstContentMs = Math.max(0, firstContentAt - requestStartedAt);
         await publishModelTelemetryMilestone(
           {
             ...statusContext,
@@ -283,7 +285,7 @@ export async function* runStreamText(input: {
             ...statusContext,
             attempt,
             elapsedMs: observation.textMs,
-            timestamp: new Date(startedAt + observation.textMs).toISOString(),
+            timestamp: new Date(requestStartedAt + observation.textMs).toISOString(),
             type: "model_first_text",
           },
           { logger: input.logger, statusSink: input.statusSink },
@@ -353,13 +355,15 @@ export async function* runStreamText(input: {
       });
       requestHeaders = sanitizeModelNetworkHeaders(options.headers);
       requestHeaderCount = Object.keys(requestHeaders).length;
+      requestStartedAt = Date.now();
+      localAttemptStartedAt = performance.now();
       await publishModelStatus(
         {
           ...statusContext,
           attempt,
           requestHeaderCount,
           requestHeaders,
-          timestamp: new Date(startedAt).toISOString(),
+          timestamp: new Date(requestStartedAt).toISOString(),
           type: "model_request_started",
         },
         statusPublishOptions(input, admission),
@@ -396,13 +400,13 @@ export async function* runStreamText(input: {
           break;
         }
         if (timeToFirstProviderEventMs === undefined) {
-          timeToFirstProviderEventMs = Date.now() - startedAt;
+          timeToFirstProviderEventMs = Math.max(0, Date.now() - requestStartedAt);
           await publishModelTelemetryMilestone(
             {
               ...statusContext,
               attempt,
               elapsedMs: timeToFirstProviderEventMs,
-              timestamp: new Date(startedAt + timeToFirstProviderEventMs).toISOString(),
+              timestamp: new Date(requestStartedAt + timeToFirstProviderEventMs).toISOString(),
               type: "model_first_provider_event",
             },
             { logger: input.logger, statusSink: input.statusSink },
@@ -425,7 +429,7 @@ export async function* runStreamText(input: {
             canRecoverProjectToken: (error) => authRetry.canRecoverProjectToken(error),
             countUnrecognizedCode,
             retryBudgetAttempt,
-            startedAt,
+            startedAt: requestStartedAt,
             statusContext,
             toolCallAssembler,
           });
@@ -499,7 +503,10 @@ export async function* runStreamText(input: {
         }
         if (event.visibleEvents.length > 0) {
           for (const visibleEvent of event.visibleEvents) {
-            const observation = observeVisibleStreamEvent(visibleEvent, Date.now() - startedAt);
+            const observation = observeVisibleStreamEvent(
+              visibleEvent,
+              Math.max(0, Date.now() - requestStartedAt),
+            );
             await publishVisibleMilestones(observation);
             streamOutputCommitted = streamOutputCommitted || observation.outputCommitted;
             yield withRepairMarker(visibleEvent);
@@ -526,7 +533,10 @@ export async function* runStreamText(input: {
         emittedRetryBoundaryEvent || flushedEvents.emittedRetryBoundaryEvent;
       if (flushedEvents.visibleEvents.length > 0) {
         for (const visibleEvent of flushedEvents.visibleEvents) {
-          const observation = observeVisibleStreamEvent(visibleEvent, Date.now() - startedAt);
+          const observation = observeVisibleStreamEvent(
+            visibleEvent,
+            Math.max(0, Date.now() - requestStartedAt),
+          );
           await publishVisibleMilestones(observation);
           streamOutputCommitted = streamOutputCommitted || observation.outputCommitted;
           yield withRepairMarker(visibleEvent);
@@ -535,7 +545,10 @@ export async function* runStreamText(input: {
 
       for (const pendingEvent of pendingRetrySafeEvents.splice(0)) {
         emittedEvent = true;
-        const observation = observeVisibleStreamEvent(pendingEvent, Date.now() - startedAt);
+        const observation = observeVisibleStreamEvent(
+          pendingEvent,
+          Math.max(0, Date.now() - requestStartedAt),
+        );
         await publishVisibleMilestones(observation);
         streamOutputCommitted = streamOutputCommitted || observation.outputCommitted;
         yield withRepairMarker(pendingEvent);
@@ -637,7 +650,7 @@ export async function* runStreamText(input: {
             logStreamDiagnostics({
               attempt,
               diagnostics,
-              durationMs: completedAt - startedAt,
+              durationMs: completedAt - requestStartedAt,
               emittedError,
               emittedEvent,
               logger: input.logger,
@@ -658,7 +671,7 @@ export async function* runStreamText(input: {
               responseHeaders,
               retry: input.retry,
               retryBudgetAttempt,
-              startedAt,
+              startedAt: requestStartedAt,
               statusContext,
               statusSink: input.statusSink,
               streamOutputCommitted: false,
@@ -671,7 +684,7 @@ export async function* runStreamText(input: {
       logStreamDiagnostics({
         attempt,
         diagnostics,
-        durationMs: Date.now() - startedAt,
+        durationMs: Date.now() - requestStartedAt,
         emittedError,
         emittedEvent,
         logger: input.logger,
@@ -686,7 +699,7 @@ export async function* runStreamText(input: {
           {
             ...statusContext,
             attempt,
-            durationMs: completedAt - startedAt,
+            durationMs: completedAt - requestStartedAt,
             requestHeaderCount,
             requestHeaders,
             responseHeaderCount: Object.keys(responseHeaders).length,
@@ -720,7 +733,7 @@ export async function* runStreamText(input: {
           requestId: statusContext.requestId,
           resolved,
           result: streamResult,
-          startedAt,
+          startedAt: requestStartedAt,
         });
       }
       return;
@@ -740,7 +753,7 @@ export async function* runStreamText(input: {
           requestId: statusContext.requestId,
           resolved,
           result,
-          startedAt,
+          startedAt: requestStartedAt,
         });
       }
       if (error instanceof TerminalStreamChunkError) {
@@ -841,7 +854,7 @@ export async function* runStreamText(input: {
         attempt,
         canRetry: failureDecision.canRetry,
         diagnostics,
-        durationMs: completedAt - startedAt,
+        durationMs: completedAt - requestStartedAt,
         emittedError,
         emittedEvent,
         emittedRetryBoundaryEvent,
@@ -854,7 +867,7 @@ export async function* runStreamText(input: {
         {
           ...statusContext,
           attempt,
-          durationMs: completedAt - startedAt,
+          durationMs: completedAt - requestStartedAt,
           message: failure.message,
           reason: failure.reason,
           requestHeaderCount,
@@ -1011,7 +1024,7 @@ export async function* runStreamText(input: {
             {
               ...statusContext,
               attempt,
-              durationMs: completedAt - startedAt,
+              durationMs: completedAt - requestStartedAt,
               message: "Model stream consumer closed before natural EOF.",
               reason: ModelFailureReasonValue.Cancelled,
               requestHeaderCount,

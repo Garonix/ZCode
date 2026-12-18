@@ -1084,13 +1084,18 @@ function providerSseFrameHasContent(frame: string, kind: AiSdkProviderKind): boo
     body.choices.some((choice) => {
       const delta = asRecord(asRecord(choice)?.delta);
       if (!delta) return false;
+      const functionCall = asRecord(delta.function_call);
       return (
         nonEmpty(delta.content) ||
         nonEmpty(delta.reasoning_content) ||
         nonEmpty(delta.reasoning) ||
-        nonEmpty(asRecord(delta.function_call)?.arguments) ||
+        nonEmpty(functionCall?.name) ||
+        nonEmpty(functionCall?.arguments) ||
         (Array.isArray(delta.tool_calls) &&
-          delta.tool_calls.some((call) => nonEmpty(asRecord(asRecord(call)?.function)?.arguments)))
+          delta.tool_calls.some((call) => {
+            const fn = asRecord(asRecord(call)?.function);
+            return nonEmpty(fn?.name) || nonEmpty(fn?.arguments);
+          }))
       );
     })
   );

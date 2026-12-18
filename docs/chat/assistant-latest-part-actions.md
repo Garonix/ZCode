@@ -1,7 +1,7 @@
 # Assistant Row Actions（当前事实）
 
 Assistant turn 的操作区提供 copy、赞、踩、fork、retry，并在末尾展示该 assistant 消息的
-创建时间与本次回答的只读生成指标（首字延迟与平均 token 速度）。操作区只挂在一轮最后一段已完成的 assistant 正文后；一轮有多个 text part 时，
+创建时间与本次回答的只读生成指标（总 token 消耗、首字延迟与平均 token 速度）。操作区只挂在一轮最后一段已完成的 assistant 正文后；一轮有多个 text part 时，
 不在中间 part 重复展示。
 
 ## 行为
@@ -68,30 +68,31 @@ desktop continuous 与 mobile replayable 都消费同一个 `row.feedback`。
 - 桌面端随 assistant turn hover/focus 显示；手机 `/remote` 没有 hover，动作区直接可见且
   不用 Tooltip 包裹按钮，避免触屏首次 tap 被 hover/portal 吞掉。
 - 时间跟随动作区一起显隐，排列在所有可用动作之后；它是只读元数据，不增加可点击区域。
-- 首字延迟与平均 token 速度跟随时间一起以只读元数据展示在动作区末尾（`tabular-nums`）；桌面端可通过 tooltip 查看明细，手机 `/remote` 不裹 Tooltip。
+- 总 token 消耗、首字延迟与平均 token 速度跟随时间一起以只读元数据展示在动作区末尾（`tabular-nums`）；桌面端可通过 tooltip 查看输入/输出/缓存/请求次数与解码耗时明细，手机 `/remote` 不裹 Tooltip。
 - 点按选中动画尊重 `prefers-reduced-motion`。
 
-## 生成指标来源与口径（首字延迟 & 平均 token 速度）
+## 生成指标来源与口径（总 token 消耗、首字延迟 & 平均 token 速度）
 
 ```text
-live ModelNetworkStatus(model_request_completed, main_turn) ──┐
-cold assistant.info.metadata.generationMetrics ───────────────┤
-                                                             v
-                                        TurnHeaderRow.{firstContentLatencyMs,
-                                                       generationDurationMs,
-                                                       generationOutputTokens}
-                                                             |
+live ModelComplete + model_request_failed(usage) ──┐
+live ModelNetworkStatus(model_request_completed) ────┼──► TurnHeaderRow.turnMetrics
+cold assistant.info.tokens + metadata.generationMetrics ┘        |
                                   UI 纯函数 (calculateOutputTps + 本地化格式)
-                                                             |
-                                   completed assistant action toolbar (只读元数据)
+                                                                 |
+                                       completed assistant action toolbar (只读元数据)
 ```
 
-- **唯一权威**：由 CLI `ProductProjection` 归约写入 `TurnHeaderRow`（`packages/shared/src/zcode-protocol-v4/rows.ts`），UI 不订阅遥测流也不在 Renderer 缓存历史速率。
-- **首字延迟（`firstContentLatencyMs`）**：取本轮首个携带有效 `timeToFirstContentMs >= 0` 的 `main_turn` `model_request_completed` 事件值，反映用户发送后等待模型开始输出的首包延迟。
-- **平均 token 速度**：复用 `@zcode/shared` 的 `calculateOutputTps(generationOutputTokens, generationDurationMs)`：
-  - 只累加同一轮中同时具备有效 `outputTokens >= 0` 与 `durationMs > timeToFirstContentMs` 的 `main_turn` `model_request_completed` 请求，累加 `generationDurationMs += durationMs - timeToFirstContentMs` 与 `generationOutputTokens += outputTokens`，保证多步 tool call 轮次下分子分母严格同源；
-  - 严禁使用 `TurnHeaderRow.activeMs`（包含工具执行耗时）或未扣 TTFT 的总请求耗时替代生成时长。
-- **冷热同源**：每步完成的 assistant 消息在 `info.metadata.generationMetrics` 持久化当步 `{ durationMs, timeToFirstContentMs, outputTokens }`；`transcript-hydration` 重放成同形 `ModelNetworkStatus(model_request_completed)`，确保重启、fork 与手机远控回放结果一致。
-- **缺省降级**：历史旧记录或缺少有效 TTFT / 生成时长时不展示占位符，对应指标静默隐藏。
+- **唯一权威**：由 CLI `ProductProjection` 归约写入 `TurnHeaderRow.turnMetrics`（`packages/shared/src/zcode-protocol-v4/rows.ts`），UI 不订阅遥测流也不在 Renderer 缓存历史速率。
+- **总 token 消耗（`totalTokens` 及分项）**：
+  - 累加本轮所有主链路模型请求（`ModelComplete` + 带已计费 `usage` 的 `model_request_failed`，覆盖多次工具调用及非流式调用）：`totalTokens` 采用与 `getModelUsageTotalTokens` 一致的口径（`usage.totalTokens ?? inputTokens + outputTokens`，`inputTokens` 在 AI SDK v6 中已含缓存读写，不重复叠加）；
+  - 冷恢复优先读取 `assistant.info.metadata.generationMetrics`，对缺少该字段的历史旧会话自动回退读取持久化的 `assistant.info.tokens`，从而零成本恢复历史复合回答的总 token 消耗。
+- **首字延迟（`firstContentLatencyMs`）**：
+  - 取本轮首个携带有效 `timeToFirstContentMs >= 0` 的 `main_turn` `model_request_completed` 事件值；
+  - 计时起点为 `admitAttempt` 与 `resolveModelForAttempt` 完成之后真正发起 `streamText` 的时刻，排除本地并发排队与鉴权刷新耗时；`openai-compatible` 工具调用同时识别 `function.name` 与 `function.arguments` 首帧。
+- **平均 token 速度**：复用 `@zcode/shared` 的 `calculateOutputTps(timedOutputTokens, generationDurationMs)`：
+  - 只累加同一轮中同时具备有效 `outputTokens >= 0` 与 `durationMs > timeToFirstContentMs` 的 `main_turn` `model_request_completed` 请求，成对累加 `generationDurationMs += durationMs - timeToFirstContentMs` 与 `timedOutputTokens += outputTokens`，保证多步 tool call 轮次下分子分母严格同源；
+  - 即使某些步骤无法测速（如 `generateText`），总 token 消耗仍独立准确累加；速率缺失时静默隐藏该项。
+- **冷热同源**：每步完成的 assistant 消息在 `info.metadata.generationMetrics` 持久化当步 `{ durationMs, timeToFirstContentMs, inputTokens, outputTokens, totalTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens }`；`transcript-hydration` 重放成同形 `ModelComplete` / `ModelNetworkStatus` 事件，确保重启、fork 与手机远控回放结果一致。
+- **缺省降级**：历史旧记录或缺少有效指标的维度不展示占位符，对应指标静默隐藏。
 
 实现入口：`ConversationRowView.tsx`、`ConversationTurnGroup.tsx`、`turnGenerationMetrics.ts` 和共享 test id。

@@ -63,6 +63,21 @@ export const turnWorkSegmentSchema = z.object({
 });
 export type TurnWorkSegment = z.infer<typeof turnWorkSegmentSchema>;
 
+export const turnMetricsSchema = z.object({
+  totalTokens: z.number().int().nonnegative(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative().optional(),
+  cacheWriteTokens: z.number().int().nonnegative().optional(),
+  reasoningTokens: z.number().int().nonnegative().optional(),
+  modelRequestCount: z.number().int().nonnegative(),
+  firstContentLatencyMs: z.number().nonnegative().optional(),
+  generationDurationMs: z.number().nonnegative().optional(),
+  timedOutputTokens: z.number().int().nonnegative().optional(),
+});
+
+export type TurnMetrics = z.infer<typeof turnMetricsSchema>;
+
 // turnHeader：product turn 边界 + 权威工时 + 每轮文件摘要。
 // guide 产生的内部折叠边界由 workSegments 表达；行归属仍由 CLI 决定，客户端零归属逻辑。
 export const turnHeaderRowSchema = z.object({
@@ -100,6 +115,8 @@ export const turnHeaderRowSchema = z.object({
   generationDurationMs: z.number().nonnegative().optional(),
   // 本轮首个有效首字/首内容延迟（timeToFirstContentMs）；optional 兼容旧快照。
   firstContentLatencyMs: z.number().nonnegative().optional(),
+  // 复合 turn 统一口径指标（总 token / 输入输出拆分 / 请求次数 / 首个 TTFT / 测速分母）；optional 兼容旧快照。
+  turnMetrics: turnMetricsSchema.optional(),
   // CLI 从运行时事件聚合的真实耗时；optional 兼容旧快照及普通 turn。
   modelDurationMs: z.number().nonnegative().optional(),
   toolDurationMs: z.number().nonnegative().optional(),

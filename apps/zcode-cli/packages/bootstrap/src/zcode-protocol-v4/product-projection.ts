@@ -177,7 +177,10 @@ import {
   createInitialConversationSnapshot,
   deltaBumpsRevision,
 } from "./projection-state.js";
-import { applyTurnGenerationMetricsToHeader } from "./turn-generation-metrics.js";
+import {
+  applyTurnCompleteUsageToHeader,
+  applyTurnNetworkMetricsToHeader,
+} from "./turn-generation-metrics.js";
 
 type HookInvocationRowContent = Omit<
   HookInvocationRow,
@@ -777,6 +780,8 @@ export class ProductProjection {
   // Highspeed 分享需要的真实耗时由 CLI 事件聚合，避免 renderer 离场后丢失拆分数据。
   private highspeedModelDurationByTurnId = new Map<string, number>();
   private highspeedToolIntervalsByTurnId = new Map<string, Map<string, HighspeedToolInterval>>();
+  // 记录当前步骤已由 model_request_completed 记账 token 的 turnId，避免紧随其后的 ModelComplete 重复累计。
+  private networkUsageAccountedTurnIds = new Set<string>();
   // 投递语义侧表：TurnSteerQueued 时按事件 payload（或 followupMode 兜底）记录，
   // drain 时决定切轮 vs 内联；账本落地后以账本为准。
   private deliveryByPendingInputId = new Map<string, "guide" | "queue">();
@@ -1903,6 +1908,7 @@ export class ProductProjection {
     );
     clone.currentProductTurnStartedAtMs = this.currentProductTurnStartedAtMs;
     clone.highspeedModelDurationByTurnId = new Map(this.highspeedModelDurationByTurnId);
+    clone.networkUsageAccountedTurnIds = new Set(this.networkUsageAccountedTurnIds);
     clone.highspeedToolIntervalsByTurnId = new Map(
       [...this.highspeedToolIntervalsByTurnId].map(([turnId, intervals]) => [
         turnId,
@@ -1960,6 +1966,7 @@ export class ProductProjection {
     this.productTurnSplitOrdinalByRuntimeTurnId = candidate.productTurnSplitOrdinalByRuntimeTurnId;
     this.currentProductTurnStartedAtMs = candidate.currentProductTurnStartedAtMs;
     this.highspeedModelDurationByTurnId = candidate.highspeedModelDurationByTurnId;
+    this.networkUsageAccountedTurnIds = candidate.networkUsageAccountedTurnIds;
     this.highspeedToolIntervalsByTurnId = candidate.highspeedToolIntervalsByTurnId;
     this.deliveryByPendingInputId = candidate.deliveryByPendingInputId;
     this.currentTurnId = candidate.currentTurnId;
@@ -3326,13 +3333,14 @@ export class ProductProjection {
       );
     }
     const metricsDeltas: ConversationDelta[] = [];
-    if (payload.type === "model_request_completed") {
+    if (payload.type === "model_request_completed" || payload.type === "model_request_failed") {
       const headerRow = this.turnHeaderForEvent(event);
-      const metricsPatch = headerRow
-        ? applyTurnGenerationMetricsToHeader(headerRow, payload)
-        : null;
-      if (headerRow && metricsPatch) {
-        metricsDeltas.push({ op: "row.upserted", row: { ...headerRow, ...metricsPatch } });
+      const result = headerRow ? applyTurnNetworkMetricsToHeader(headerRow, payload) : null;
+      if (headerRow && result) {
+        metricsDeltas.push({ op: "row.upserted", row: { ...headerRow, ...result.patch } });
+        if (result.recordedUsage) {
+          this.networkUsageAccountedTurnIds.add(headerRow.turnId);
+        }
       }
     }
     switch (payload.type) {
@@ -3369,7 +3377,7 @@ export class ProductProjection {
       case "model_request_completed":
         return [...metricsDeltas, ...this.setApiRetry(null)];
       case "model_request_failed":
-        return payload.retryable ? [] : this.setApiRetry(null);
+        return [...metricsDeltas, ...(payload.retryable ? [] : this.setApiRetry(null))];
       case "model_stream_stalled":
       case "model_first_provider_event":
       case "model_first_content":
@@ -6170,11 +6178,19 @@ export class ProductProjection {
             }
           : {};
       if (isMainTurn || "fileChanges" in fileChanges) {
+        const usageAlreadyAccounted = isMainTurn
+          ? this.networkUsageAccountedTurnIds.delete(headerRow.turnId)
+          : false;
+        const fallbackTurnMetricsPatch =
+          isMainTurn && !usageAlreadyAccounted
+            ? applyTurnCompleteUsageToHeader(headerRow, usage)
+            : null;
         deltas.push({
           op: "row.upserted",
           row: {
             ...headerRow,
             ...fileChanges,
+            ...(fallbackTurnMetricsPatch ?? {}),
             // Bug 根因：Renderer 观察 running 快照的时机不可靠，continuous 可合并更新，
             // replayable 也可能首次恢复即终态。单 Turn token 必须在权威事件投影中累计。
             ...(isMainTurn

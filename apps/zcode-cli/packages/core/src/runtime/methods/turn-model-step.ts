@@ -824,7 +824,7 @@ async function runModelBackedTurnStepImpl(
   state.currentStepGenerationMetrics = extractStepGenerationMetrics(
     state.events,
     networkEventStartIndex,
-    usage.outputTokens,
+    usage,
   );
   state.turnMachine = new TurnMachineImpl(
     state.turnMachine.receiveModelResponse(state.modelResponse),

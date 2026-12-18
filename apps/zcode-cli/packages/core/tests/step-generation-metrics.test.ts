@@ -39,10 +39,38 @@ describe("extractStepGenerationMetrics", () => {
       durationMs: 2_200,
       timeToFirstContentMs: 350,
       outputTokens: 180,
+      totalTokens: 180,
     });
   });
 
-  it("网络事件缺失 usage 时回退到传入的 fallbackOutputTokens", () => {
+  it("网络事件缺失 usage 时回退到传入的 fallback usage", () => {
+    const events: SessionEvent[] = [
+      networkEvent({
+        type: "model_request_completed",
+        durationMs: 1_500,
+        timeToFirstContentMs: 300,
+      }),
+    ];
+
+    expect(
+      extractStepGenerationMetrics(events, 0, {
+        inputTokens: 800,
+        outputTokens: 120,
+        cacheReadTokens: 300,
+        cacheWriteTokens: 100,
+      }),
+    ).toEqual({
+      durationMs: 1_500,
+      timeToFirstContentMs: 300,
+      inputTokens: 800,
+      outputTokens: 120,
+      totalTokens: 920,
+      cacheReadTokens: 300,
+      cacheWriteTokens: 100,
+    });
+  });
+
+  it("仍兼容数字形式的 fallbackOutputTokens", () => {
     const events: SessionEvent[] = [
       networkEvent({
         type: "model_request_completed",
@@ -55,6 +83,7 @@ describe("extractStepGenerationMetrics", () => {
       durationMs: 1_500,
       timeToFirstContentMs: 300,
       outputTokens: 120,
+      totalTokens: 120,
     });
   });
 });
