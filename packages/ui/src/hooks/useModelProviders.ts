@@ -141,6 +141,19 @@ export function useModelProviders(target: {
     [commitProviderSettingsView, providerSettingsService],
   );
 
+  const syncPersonalModels = useCallback(
+    async (providerId: string, modelIds: readonly string[], mode: "append" | "replace") => {
+      const view = await providerSettingsService.syncPersonalModels({
+        providerId,
+        modelIds,
+        mode,
+      });
+      commitProviderSettingsView(view);
+      return view;
+    },
+    [commitProviderSettingsView, providerSettingsService],
+  );
+
   const deleteProvider = useCallback(
     async (id: string) => {
       const view = await persistPersonalProviderDeletion({
@@ -240,6 +253,7 @@ export function useModelProviders(target: {
     savePersonalModelDraft,
     setPersonalModelEnabled,
     deletePersonalModel,
+    syncPersonalModels,
     deleteProvider,
     reorderProviderModels,
     saveDisplayOrder,

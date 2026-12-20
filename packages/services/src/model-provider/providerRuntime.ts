@@ -160,6 +160,8 @@ function createSettingsMutationTarget(
       configService.renamePersonalModel(providerId, currentModelId, nextModelId, membership),
     deletePersonalModel: (providerId, modelId, membership) =>
       configService.deletePersonalModel(providerId, modelId, membership),
+    syncPersonalModels: (providerId, modelIds, mode, membership) =>
+      configService.syncPersonalModels(providerId, modelIds, mode, membership),
     setPersonalModelEnabled: (providerId, modelId, enabled, membership) =>
       configService.setPersonalModelEnabled(providerId, modelId, enabled, membership),
     savePersonalModelDraft: (

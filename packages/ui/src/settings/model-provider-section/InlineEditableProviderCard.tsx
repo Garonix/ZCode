@@ -144,6 +144,7 @@ export function InlineEditableProviderCard({
   onSavePersonalModelDraft,
   onSetPersonalModelEnabled,
   onDeletePersonalModel,
+  onSyncPersonalModels,
   onDelete,
   onTestModel,
   onReorderModelIds,
@@ -171,6 +172,11 @@ export function InlineEditableProviderCard({
     enabled: boolean,
   ) => Promise<unknown>;
   onDeletePersonalModel?: (providerId: string, modelId: string) => Promise<unknown>;
+  onSyncPersonalModels?: (
+    providerId: string,
+    modelIds: readonly string[],
+    mode: "append" | "replace",
+  ) => Promise<unknown>;
   onDelete?: () => void | Promise<void>;
   onTestModel?: (providerId: string, modelId: string) => Promise<ModelConnectivityResult>;
   onReorderModelIds?: (modelIds: string[]) => Promise<void>;
@@ -725,6 +731,21 @@ export function InlineEditableProviderCard({
     [onAddPersonalModel, provider.providerId, runSaveOperation],
   );
 
+  const handleSyncModels = useCallback(
+    async (modelIds: readonly string[], mode: "append" | "replace") => {
+      if (!onSyncPersonalModels) {
+        throw new Error("当前设置入口未装配批量同步模型列表能力");
+      }
+      await runSaveOperation(
+        async () => {
+          await onSyncPersonalModels(provider.providerId, modelIds, mode);
+        },
+        { draftOwnsRetry: true },
+      );
+    },
+    [onSyncPersonalModels, provider.providerId, runSaveOperation],
+  );
+
   const handleReorderModelIds = useCallback(
     (modelIds: string[]) => {
       if (!onReorderModelIds) return;
@@ -851,6 +872,7 @@ export function InlineEditableProviderCard({
           onModelEnabledChange={handleModelEnabledChange}
           onDeleteModel={handleDeleteModel}
           onAddModel={handleAddModel}
+          onSyncModels={onSyncPersonalModels ? handleSyncModels : undefined}
           onReorderModelIds={onReorderModelIds ? handleReorderModelIds : undefined}
           settingsRevision={settingsRevision ?? 0}
           baseUrl={baseUrlValue}

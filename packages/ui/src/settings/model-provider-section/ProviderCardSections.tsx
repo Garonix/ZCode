@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- 模型供应商卡片仍在迁移期集中维护多个紧耦合区块，后续拆分时再移除。 */
 import {
   useCallback,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -370,6 +371,7 @@ export function ProviderModelsSection({
   onModelEnabledChange,
   onDeleteModel,
   onAddModel,
+  onSyncModels,
   onReorderModelIds,
   settingsRevision = 0,
   baseUrl,
@@ -390,6 +392,7 @@ export function ProviderModelsSection({
   onDeleteModel: (modelId: string) => void;
   onModelEnabledChange?: (modelId: string, enabled: boolean) => void | Promise<void>;
   onAddModel: (model: ProviderSettingsFormModel) => void | Promise<void>;
+  onSyncModels?: (modelIds: string[], mode: "append" | "replace") => Promise<void>;
   onReorderModelIds?: (modelIds: string[]) => void;
   settingsRevision?: number;
   baseUrl?: string;
@@ -400,6 +403,13 @@ export function ProviderModelsSection({
   const { providerSettingsService } = useServices();
   const { fetching: fetchingRemote, discover, discoveredModels } = useRemoteModelDiscovery();
   const [fetchDialogOpen, setFetchDialogOpen] = useState(false);
+  const [importingRemote, setImportingRemote] = useState(false);
+
+  const existingModelIds = useMemo(() => new Set(models.map((model) => model.modelId)), [models]);
+  const removableExistingModelIds = useMemo(
+    () => new Set(models.filter((model) => !model.builtin).map((model) => model.modelId)),
+    [models],
+  );
 
   const handleFetchRemoteModels = useCallback(async () => {
     const targetUrl = baseUrl?.trim();
@@ -420,18 +430,46 @@ export function ProviderModelsSection({
   }, [baseUrl, apiKey, apiFormat, discover]);
 
   const handleImportRemoteModels = useCallback(
-    async (selectedIds: string[]) => {
-      for (const id of selectedIds) {
-        await onAddModel({
-          ...createEmptyModel(),
-          modelId: id,
-          hasPersonalConfig: true,
-        });
+    async (selectedIds: string[], mode: "append" | "replace") => {
+      if (importingRemote) return;
+      setImportingRemote(true);
+      try {
+        if (onSyncModels) {
+          await onSyncModels(selectedIds, mode);
+        } else {
+          if (mode === "replace") {
+            throw new Error("当前设置入口未装配批量替换模型列表能力");
+          }
+          for (const id of selectedIds) {
+            await onAddModel({
+              ...createEmptyModel(),
+              modelId: id,
+              hasPersonalConfig: true,
+            });
+          }
+        }
+        setFetchDialogOpen(false);
+        if (mode === "replace") {
+          const targetSet = new Set(selectedIds);
+          const removedCount = [...removableExistingModelIds].filter(
+            (id) => !targetSet.has(id),
+          ).length;
+          const addedCount = selectedIds.filter((id) => !existingModelIds.has(id)).length;
+          toast(
+            removedCount > 0
+              ? `已替换模型列表（新增 ${addedCount}，移除 ${removedCount} 个）`
+              : `已同步模型列表（共 ${selectedIds.length} 个）`,
+          );
+        } else {
+          toast(`已成功添加 ${selectedIds.length} 个模型`);
+        }
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error));
+      } finally {
+        setImportingRemote(false);
       }
-      setFetchDialogOpen(false);
-      toast(`已成功添加 ${selectedIds.length} 个模型`);
     },
-    [onAddModel],
+    [existingModelIds, importingRemote, onAddModel, onSyncModels, removableExistingModelIds],
   );
 
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -658,8 +696,10 @@ export function ProviderModelsSection({
         open={fetchDialogOpen}
         onOpenChange={setFetchDialogOpen}
         discoveredModels={discoveredModels}
-        existingModelIds={new Set(models.map((m) => m.modelId))}
+        existingModelIds={existingModelIds}
+        removableExistingModelIds={removableExistingModelIds}
         onImport={handleImportRemoteModels}
+        isImporting={importingRemote}
       />
     </div>
   );

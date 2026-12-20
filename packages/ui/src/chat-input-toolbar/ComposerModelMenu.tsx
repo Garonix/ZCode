@@ -140,13 +140,19 @@ export function ComposerModelMenu({
   const [search, setSearch] = useState({ groupKey: group?.key, query: "" });
   if (search.groupKey !== group?.key) setSearch({ groupKey: group?.key, query: "" });
   const query = search.groupKey === group?.key ? search.query : "";
+  const normalizedQuery = query.trim().toLowerCase();
   const filteredItems =
-    group?.items.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase())) ??
-    [];
+    group?.items.filter(
+      (item) =>
+        !normalizedQuery ||
+        item.name.toLowerCase().includes(normalizedQuery) ||
+        (item.modelId?.toLowerCase().includes(normalizedQuery) ?? false),
+    ) ?? [];
   const modelListRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  // 视觉只由选中模型名称派生，避免供应商名或内部 value 含 highspeed 时误触发。
-  const modelName = selected?.items.find((item) => item.value === normalizedValue)?.name ?? "";
+  // 视觉优先按协议 modelId 判定，避免自定义别名覆盖高速模型视觉效果。
+  const selectedItem = selected?.items.find((item) => item.value === normalizedValue);
+  const modelName = selectedItem?.modelId ?? selectedItem?.name ?? "";
   const highspeed = isGlmHighspeedModel(modelName);
   const currentGroupSelected = group?.key === selected?.key && Boolean(selected);
   const currentIndex = options.levels.findIndex((level) => level.value === options.value);

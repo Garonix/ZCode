@@ -72,6 +72,8 @@ export interface ModelSelectGroupItem {
   key: string;
   value: string;
   name: string;
+  /** 协议原 modelId；存在别名时 name 为展示名，modelId 用于搜索匹配、Highspeed 识别与连接切换回溯。 */
+  modelId?: string;
   badgeLabel?: string;
   supportsVisionInput?: boolean;
 }
@@ -397,7 +399,14 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
       const content = (
         <>
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-            <span className="min-w-0 truncate" title={item.name}>
+            <span
+              className="min-w-0 truncate"
+              title={
+                item.modelId && item.modelId !== item.name
+                  ? `${item.name} (${item.modelId})`
+                  : item.name
+              }
+            >
               {item.name}
             </span>
             {item.badgeLabel ? (

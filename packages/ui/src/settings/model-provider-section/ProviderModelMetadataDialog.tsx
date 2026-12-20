@@ -87,6 +87,7 @@ export function ProviderModelMetadataDialog({
     if (!result) setValidationAttempt((value) => value + 1);
   };
   const contextWindowInputId = useId();
+  const displayNameInputId = useId();
   const maxOutputInputId = useId();
   const smart = draft.useRecommendedConfigValue !== false;
   const activeOverrides = smart ? overrideFields : new Set<string>();
@@ -193,6 +194,40 @@ export function ProviderModelMetadataDialog({
                     onDraftChange({ idValue: event.target.value });
                   }}
                   onBlur={onModelIdBlur}
+                  onCompositionStart={handleCompositionStart}
+                  onCompositionEnd={handleCompositionEnd}
+                  onKeyDown={handleTechnicalInputKeyDown}
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <label
+                  htmlFor={displayNameInputId}
+                  className="mb-1 block text-ui-base text-foreground-subtle"
+                >
+                  {intl.formatMessage({ id: "settings.modelProvider.modelDisplayName" })}
+                </label>
+                <Input
+                  id={displayNameInputId}
+                  type="text"
+                  size="lg"
+                  data-personal-override={overridden(
+                    "displayNameValue",
+                    personalConfig?.displayName !== undefined,
+                  )}
+                  className={modelEditorControlStyle(
+                    overridden("displayNameValue", personalConfig?.displayName !== undefined),
+                  )}
+                  value={draft.displayNameValue}
+                  placeholder={
+                    inheritedConfig?.displayName ||
+                    draft.idValue.trim() ||
+                    intl.formatMessage({
+                      id: "settings.modelProvider.modelDisplayName",
+                    })
+                  }
+                  onChange={(event) => {
+                    onDraftChange({ displayNameValue: event.target.value });
+                  }}
                   onCompositionStart={handleCompositionStart}
                   onCompositionEnd={handleCompositionEnd}
                   onKeyDown={handleTechnicalInputKeyDown}

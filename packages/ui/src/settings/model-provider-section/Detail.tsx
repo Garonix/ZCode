@@ -245,6 +245,7 @@ export function ModelProviderSectionDetail({
   onSavePersonalModelDraft,
   onSetPersonalModelEnabled,
   onDeletePersonalModel,
+  onSyncPersonalModels,
   onDelete,
   onReorderProviderModels,
   onTestModel,
@@ -285,6 +286,11 @@ export function ModelProviderSectionDetail({
     enabled: boolean,
   ) => Promise<unknown>;
   onDeletePersonalModel?: (providerId: string, modelId: string) => Promise<unknown>;
+  onSyncPersonalModels?: (
+    providerId: string,
+    modelIds: readonly string[],
+    mode: "append" | "replace",
+  ) => Promise<unknown>;
   onDelete: (provider: ProviderSettingsFormProvider) => Promise<void>;
   onReorderProviderModels?: (providerId: string, modelIds: string[]) => Promise<void>;
   onTestModel: (providerId: string, modelId: string) => Promise<ModelConnectivityResult>;
@@ -323,6 +329,7 @@ export function ModelProviderSectionDetail({
     onSavePersonalModelDraft,
     onSetPersonalModelEnabled,
     onDeletePersonalModel,
+    onSyncPersonalModels,
     settingsRevision: providerSettingsView?.revision,
   };
   const selectedPlanAccess = useMemo(() => {

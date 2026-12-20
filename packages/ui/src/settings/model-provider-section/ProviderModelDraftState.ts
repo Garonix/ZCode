@@ -89,6 +89,7 @@ export function restoreModelDraft(
       useRecommendedConfig: true,
     }),
     idValue: draft.idValue,
+    displayNameValue: draft.displayNameValue,
     enabledValue: draft.enabledValue,
     clearPersonalConfigValue: true,
   };
@@ -98,6 +99,7 @@ export function modelDraftOverrides(draft: ProviderModelDraftValues): ReadonlySe
   if (draft.useRecommendedConfigValue === false) return new Set();
   const result = new Set(draft.overriddenFieldsValue ?? []);
   for (const field of [
+    "displayNameValue",
     "contextWindowValue",
     "maxOutputTokensValue",
     "reasoningLevelMapValue",

@@ -245,17 +245,18 @@ export function useComposerConnectionSwitch({
           workspaceKey,
         });
         const source = decodeCustomModelValue(normalizedValue);
+        const resolvedModelId = model.modelId ?? model.name;
         const family = resolveModelProviderFamilySpecByProviderId(source?.providerId ?? "");
         const sameAccountModel =
           connection.selection &&
           family?.id === connection.family &&
           (source?.providerId === family.individualCodingPlanProviderId ||
             source?.providerId === family.teamCodingPlanProviderId) &&
-          source?.modelName === model.name;
+          source?.modelName === resolvedModelId;
         // 同名账号模型也必须提交 Session，同时保留原档位，避免连接切换重置用户选择。
         const selection = completeNewModelSelection(view, {
           providerId: connection.providerId,
-          modelId: model.name,
+          modelId: resolvedModelId,
         });
         await onSelectModel(
           model.value,

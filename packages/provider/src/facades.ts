@@ -83,6 +83,12 @@ export interface ProviderSettingsMutationTarget {
     modelId: ModelId,
     membership?: ProviderModelMembership,
   ): Promise<unknown>;
+  syncPersonalModels(
+    providerId: ProviderId,
+    modelIds: readonly ModelId[],
+    mode: "append" | "replace",
+    membership?: ProviderModelMembership,
+  ): Promise<unknown>;
   savePersonalModelDraft(
     providerId: ProviderId,
     originalModelId: ModelId,
@@ -144,6 +150,12 @@ export interface SavePersonalModelDraftInput {
   readonly personalConfig: ModelConfigObject;
   readonly useRecommendedConfig?: boolean;
   readonly basedOnRevision: number;
+}
+
+export interface SyncPersonalModelsInput {
+  readonly providerId: ProviderId;
+  readonly modelIds: readonly ModelId[];
+  readonly mode: "append" | "replace";
 }
 
 export interface ProviderSettingsProviderView extends Pick<
@@ -390,6 +402,17 @@ export class ProviderSettingsFacade {
   deletePersonalModel(providerId: ProviderId, modelId: ModelId): Promise<ProviderSettingsView> {
     return this.#mutateProvider(providerId, "delete-personal-model", (target) =>
       target.deletePersonalModel(providerId, modelId, this.#modelMembership(providerId)),
+    );
+  }
+
+  syncPersonalModels(input: SyncPersonalModelsInput): Promise<ProviderSettingsView> {
+    return this.#mutateProvider(input.providerId, "sync-personal-models", (target) =>
+      target.syncPersonalModels(
+        input.providerId,
+        input.modelIds,
+        input.mode,
+        this.#modelMembership(input.providerId),
+      ),
     );
   }
 

@@ -2773,3 +2773,7 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/desktopWindowTransform.ts]
     reason: v4.2.0 已合入的 Linux 窗口缩放/拖动状态跟踪器（commit 3f367f4680），位于既有的 desktopWindowChrome.ts 同目录并仅由其调用以在非拖动期间移除外壳 clip-path；原提交漏登架构例外，不新增模块边界，接管整个 desktop 主进程目录不在本次开源同步范围内。
+  - id: model-alias-manual-config-edit
+    rule: unmanaged-new-file
+    paths: [packages/provider/src/config/manual-model-config.ts]
+    reason: 为模型别名功能（docs/specs/2026-12-18-model-alias-and-probe-replace-design.md）在既有 manual-model-config.ts 中放行 ModelConfig.displayName 并在 clearManualModelConfig 中保留用户别名；不新增源码文件或改变 provider 模块边界，接管整个 provider 未受管模块不在本次范围内。

@@ -271,6 +271,7 @@ export function ModelProviderSection({
     savePersonalModelDraft,
     setPersonalModelEnabled,
     deletePersonalModel,
+    syncPersonalModels,
     deleteProvider,
     reorderProviderModels,
     saveDisplayOrder,
@@ -1219,6 +1220,7 @@ export function ModelProviderSection({
           onSavePersonalModelDraft={savePersonalModelDraft}
           onSetPersonalModelEnabled={setPersonalModelEnabled}
           onDeletePersonalModel={deletePersonalModel}
+          onSyncPersonalModels={syncPersonalModels}
           onDelete={handleDelete}
           // Provider 的左栏排序权限被误复用成模型排序门禁，导致 Built-in / Account
           // Provider 的 Effective 模型无法写入 Personal modelOrder。模型调序独立于成员来源。

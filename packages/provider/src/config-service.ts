@@ -558,6 +558,102 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
     });
   }
 
+  /**
+   * 原子批量同步个人模型列表：
+   * - append：仅追加未出现的新模型，保持既有顺序与配置不变；
+   * - replace：保留交集模型（含别名、参数配置与原有相对顺序），清理不再保留的个人模型规则，新增差集追加到尾部。
+   */
+  async syncPersonalModels(
+    providerId: ProviderId,
+    modelIds: readonly ModelId[],
+    mode: "append" | "replace" = "append",
+    membership?: ProviderModelMembership,
+  ): Promise<ProviderConfigLayerSnapshot> {
+    const normalizedProviderId = normalizeId("providerId", providerId);
+    const normalizedTargetIds = uniqueInOrder(
+      modelIds.map((modelId) => modelId.trim()).filter((modelId) => modelId.length > 0),
+    );
+    if (mode === "replace" && normalizedTargetIds.length === 0) {
+      throw new Error(`替换模型列表不能为空: ${normalizedProviderId}`);
+    }
+    const zcodeBuiltin = await this.#zcodeBuiltinSource.read();
+    return this.#updatePersonal((current) => {
+      assertMembershipCurrent(membership, normalizedProviderId, current);
+      const provider = writableProviderOverlay(zcodeBuiltin, current, normalizedProviderId);
+      const builtinModelIds =
+        membership?.inheritedModelIds ??
+        resolveProviderBuiltinModelIds(zcodeBuiltin, current.providers, normalizedProviderId);
+      const builtinSet = new Set(builtinModelIds);
+      const currentModelIds = provider.personalModelIds ?? [];
+      const currentSet = new Set(currentModelIds);
+      const targetPersonalIds = normalizedTargetIds.filter((modelId) => !builtinSet.has(modelId));
+
+      if (mode === "append") {
+        const addedIds = targetPersonalIds.filter((modelId) => !currentSet.has(modelId));
+        if (addedIds.length === 0) {
+          return {
+            providers: current.providers,
+            models: current.models,
+            providerOrder: current.providerOrder,
+          };
+        }
+        const nextModelIds = [...currentModelIds, ...addedIds];
+        let models = current.models;
+        for (const addedId of addedIds) {
+          models = models.setExact(
+            normalizedProviderId,
+            addedId,
+            new ModelConfig({ enabled: true }),
+            true,
+          );
+        }
+        return {
+          providers: current.providers.set(
+            normalizedProviderId,
+            provider
+              .withPersonalModelIds(nextModelIds)
+              .withModelOrder(
+                normalizeModelOrder(builtinModelIds, nextModelIds, provider.modelOrder ?? []),
+              ),
+          ),
+          models,
+          providerOrder: current.providerOrder,
+        };
+      }
+
+      const targetPersonalSet = new Set(targetPersonalIds);
+      const keptIds = currentModelIds.filter((modelId) => targetPersonalSet.has(modelId));
+      const removedIds = currentModelIds.filter((modelId) => !targetPersonalSet.has(modelId));
+      const addedIds = targetPersonalIds.filter((modelId) => !currentSet.has(modelId));
+      const nextModelIds = [...keptIds, ...addedIds];
+      const requestedOrder = (provider.modelOrder ?? []).filter(
+        (modelId) => builtinSet.has(modelId) || targetPersonalSet.has(modelId),
+      );
+      let models = current.models;
+      for (const removedId of removedIds) {
+        models = models.deleteExact(normalizedProviderId, removedId);
+      }
+      for (const addedId of addedIds) {
+        models = models.setExact(
+          normalizedProviderId,
+          addedId,
+          new ModelConfig({ enabled: true }),
+          true,
+        );
+      }
+      return {
+        providers: current.providers.set(
+          normalizedProviderId,
+          provider
+            .withPersonalModelIds(nextModelIds)
+            .withModelOrder(normalizeModelOrder(builtinModelIds, nextModelIds, requestedOrder)),
+        ),
+        models,
+        providerOrder: current.providerOrder,
+      };
+    });
+  }
+
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

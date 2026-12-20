@@ -15,6 +15,7 @@ import {
   type ProviderSettingsView,
   type ResolveModelConfigInput,
   type SavePersonalModelDraftInput,
+  type SyncPersonalModelsInput,
 } from "@zcode/provider";
 import { createServiceDescriptor } from "../descriptors.js";
 import type { ModelConnectivityResult } from "@zcode/shared";
@@ -25,6 +26,7 @@ export type {
   ModelSelectionView,
   ModelSelectionViewInput,
   ProviderSettingsView,
+  SyncPersonalModelsInput,
 } from "@zcode/provider";
 
 export interface IProviderSettingsService {
@@ -58,6 +60,7 @@ export interface IProviderSettingsService {
     nextModelId: ModelId,
   ): Promise<ProviderSettingsView>;
   deletePersonalModel(providerId: ProviderId, modelId: ModelId): Promise<ProviderSettingsView>;
+  syncPersonalModels(input: SyncPersonalModelsInput): Promise<ProviderSettingsView>;
   savePersonalModelDraft(input: SavePersonalModelDraftInput): Promise<ProviderSettingsView>;
   setPersonalModelEnabled(
     providerId: ProviderId,
@@ -156,6 +159,10 @@ export function createProviderSettingsService(
     deletePersonalModel: async (providerId, modelId) => {
       await ensureReady();
       return facade.deletePersonalModel(providerId, modelId);
+    },
+    syncPersonalModels: async (input) => {
+      await ensureReady();
+      return facade.syncPersonalModels(input);
     },
     savePersonalModelDraft: async (input) => {
       await ensureReady();

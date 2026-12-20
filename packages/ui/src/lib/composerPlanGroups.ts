@@ -49,7 +49,7 @@ export function composerConnectionKey(
   );
 }
 export function chooseConnectionModel(items: readonly ModelSelectGroupItem[], model?: string) {
-  return items.find((item) => item.name === model) ?? items[0];
+  return items.find((item) => (item.modelId ?? item.name) === model) ?? items[0];
 }
 /** 只投影账号套餐行；API、自定义供应商及模型目录仍沿用原始对象。 */
 export function buildComposerPlanGroups(

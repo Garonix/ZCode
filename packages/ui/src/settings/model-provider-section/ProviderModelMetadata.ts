@@ -12,6 +12,7 @@ export type ProviderModelInputFormatDraft = ModelInputFormatData;
 
 export interface ProviderModelDraftValues {
   idValue: string;
+  displayNameValue: string;
   contextWindowValue: string;
   maxOutputTokensValue: string;
   inputFormatValue: ProviderModelInputFormatDraft;
@@ -49,6 +50,7 @@ export function createProviderModelDraftValues(
   const inputFormat = properties?.inputFormat;
   return {
     idValue: model.modelId,
+    displayNameValue: model.personalConfig.displayName ?? "",
     // 编辑器只把 Personal Overlay 当作真实输入；继承值由 UI 作为 placeholder 展示。
     contextWindowValue:
       model.personalConfig.properties?.contextWindow == null
@@ -232,6 +234,13 @@ export function resolveProviderModelDraftCommit({
     ),
     ...(Object.keys(personalProperties).length > 0 ? { properties: personalProperties } : {}),
   };
+  const trimmedDisplayName = draft.displayNameValue.trim();
+  const inheritedDisplayName = inherited?.displayName?.trim();
+  if (trimmedDisplayName && trimmedDisplayName !== inheritedDisplayName) {
+    assignMutable(sparsePersonalConfig, "displayName", trimmedDisplayName);
+  } else {
+    deleteMutable(sparsePersonalConfig, "displayName");
+  }
   if (Object.keys(personalProperties).length === 0)
     deleteMutable(sparsePersonalConfig, "properties");
 
@@ -295,6 +304,7 @@ export function resolveProviderModelDraftCommit({
   } else {
     deleteMutable(effectiveOptionSpecs, "maxOutputTokens");
   }
+  const resolvedDisplayName = trimmedDisplayName || inheritedDisplayName;
   const personalConfig = useRecommendedConfig
     ? sparsePersonalConfig
     : materializeEditorManagedPersonalConfig({
@@ -302,10 +312,22 @@ export function resolveProviderModelDraftCommit({
         effective: {
           ...currentModel.config,
           enabled: effectiveEnabled,
+          ...(resolvedDisplayName ? { displayName: resolvedDisplayName } : {}),
           properties: effectiveProperties,
           optionSpecs: effectiveOptionSpecs,
         },
       });
+  const nextEffectiveConfig: ModelConfigObject = {
+    ...currentModel.config,
+    enabled: effectiveEnabled,
+    properties: effectiveProperties,
+    optionSpecs: effectiveOptionSpecs,
+  };
+  if (resolvedDisplayName) {
+    assignMutable(nextEffectiveConfig, "displayName", resolvedDisplayName);
+  } else {
+    deleteMutable(nextEffectiveConfig, "displayName");
+  }
   return {
     status: "commit",
     model: {
@@ -314,12 +336,7 @@ export function resolveProviderModelDraftCommit({
       useRecommendedConfig,
       hasPersonalConfig: Object.keys(personalConfig).length > 0,
       personalConfig,
-      config: {
-        ...currentModel.config,
-        enabled: effectiveEnabled,
-        properties: effectiveProperties,
-        optionSpecs: effectiveOptionSpecs,
-      },
+      config: nextEffectiveConfig,
     },
   };
 }
@@ -339,6 +356,7 @@ function materializeEditorManagedPersonalConfig({
   // 只提取可编辑叶子；隐藏请求映射必须来自当前身份规则，不能由旧模型草稿冻结。
   return extractManualModelConfig({
     ...preserveEnabledPersonalConfig(current),
+    ...(effective.displayName ? { displayName: effective.displayName } : {}),
     properties: effective.properties,
     optionSpecs: effective.optionSpecs,
   });

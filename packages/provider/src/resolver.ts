@@ -76,8 +76,10 @@ export type RegistryModelConfigObject = z.infer<typeof completeModelConfigDataSc
 export function serializeRegistryModelConfig(
   config: RegistryModelConfig,
 ): RegistryModelConfigObject {
+  const displayName = config.displayName?.trim();
   return {
     enabled: config.enabled,
+    ...(displayName ? { displayName } : {}),
     properties: {
       requiresMfjsToolSchema: config.properties.requiresMfjsToolSchema,
       contextWindow: config.properties.contextWindow,
